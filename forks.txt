@@ -1,0 +1,3 @@
+# Builds of a patched ceph-csi, besides the upstream releases: VERSION REPO COMMIT.
+# VERSION is the upstream tag plus -lhns.N; COMMIT is that tag plus the fork's patches.
+v3.18.2-lhns.1 lhns/ceph-csi 6ac46a15ef2ebed2867bec541a5c75c28dfaa12d
