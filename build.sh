@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds upstream ceph-csi $CEPH_CSI_VERSION with its own Makefile, on the EL9 (x86-64-v2) base pinned in
 # versions.Dockerfile.
-#   build.sh checkout     clone ceph/ceph-csi at that tag into ./src, point build.env at our base, apply patches/
+#   build.sh checkout     clone ceph/ceph-csi at that tag into ./src (a version listed in forks.txt: the fork's commit),
+#                         point build.env at our base, apply patches/
 #   build.sh image        make image-cephcsi -> quay.io/cephcsi/cephcsi:<tag>, the name upstream's e2e deploys
 #   build.sh make ARGS    any other upstream make target
 set -euo pipefail
@@ -16,8 +17,18 @@ final=$(pin final)
 case ${1:-} in
 checkout)
 	[ -n "$version" ] || { echo "set CEPH_CSI_VERSION, e.g. v3.18.0" >&2; exit 2; }
-	git clone --quiet --depth 1 --branch "$version" https://github.com/ceph/ceph-csi "$src"
-	cd "$src"
+	read -r _ repo ref < <(awk -v v="$version" '$1 == v' "$here/forks.txt") || true
+	if [ -n "${ref:-}" ]; then
+		git init --quiet "$src"
+		cd "$src"
+		git fetch --quiet --depth 1 "https://github.com/$repo" "$ref"
+		git checkout --quiet FETCH_HEAD
+		# The image is tagged and reports the version of build.env; make it the fork's.
+		sed -i "s|^CSI_IMAGE_VERSION=.*|CSI_IMAGE_VERSION=$version|" build.env
+	else
+		git clone --quiet --depth 1 --branch "$version" https://github.com/ceph/ceph-csi "$src"
+		cd "$src"
+	fi
 	# Upstream's only x86-64-v3 dependency is its EL10 base; Tentacle ships the same packages for EL9.
 	sed -i -e "s|^BASE_IMAGE=.*|BASE_IMAGE=$base|" \
 		-e "s|^FINAL_BASE_IMAGE=.*|FINAL_BASE_IMAGE=$final|" \
@@ -30,6 +41,10 @@ checkout)
 		echo "build.env: FINAL_BASE_IMAGE not rewritten; upstream changed it" >&2; exit 1; }
 	grep -q '^CEPH_RELEASE_RPM=.*/el9/noarch/ceph-release-1-1\.el9\.noarch\.rpm$' build.env || {
 		echo "build.env: CEPH_RELEASE_RPM not rewritten; upstream changed it" >&2; exit 1; }
+	# EPEL's thrift0.25 obsoletes thrift <= 0.25.0-2, so asking for `thrift` by name no longer resolves next to
+	# Tentacle's ceph-common (needs libthrift-0.25). Dropped, the dependency pulls in thrift0.25.
+	sed -i 's|--enablerepo=crb thrift |--enablerepo=crb |' deploy/cephcsi/image/Dockerfile
+	! grep -q -- '--enablerepo=crb thrift ' deploy/cephcsi/image/Dockerfile
 	# Fixes to upstream's e2e harness (e2e/ only, not in the image). A patch that reverses cleanly is
 	# upstream already; one that neither applies nor reverses fails the build.
 	for p in "$here"/patches/*.patch; do

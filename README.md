@@ -1,7 +1,8 @@
 # ceph-csi-x86-64-v2
 
 Upstream [ceph-csi](https://github.com/ceph/ceph-csi), unmodified, built on an x86-64-**v2** base:
-`ghcr.io/lhns/ceph-csi-x86-64-v2:<upstream tag>`.
+`ghcr.io/lhns/ceph-csi-x86-64-v2:<upstream tag>`. The exception are the builds listed in
+[`forks.txt`](forks.txt), see [Patched builds](#patched-builds).
 
 ## Why
 
@@ -46,6 +47,16 @@ Pushes and PRs only test, against the newest supported upstream release.
 new version is built on them. Consumers pin the digest from the release.
 
 `workflow_dispatch` with `dry_run` plans, builds and tests without publishing.
+
+## Patched builds
+
+[`forks.txt`](forks.txt) lists versions that are not upstream tags: `<upstream tag>-lhns.<n> <repo> <commit>`. Such a
+version is built from that commit of the fork (upstream's tag plus patches) instead of from upstream's tag, goes
+through the same tests and release, and is tagged and pinned like any other. Plain `<upstream tag>` images stay
+unmodified upstream.
+
+- `v3.18.2-lhns.1`: [lhns/ceph-csi](https://github.com/lhns/ceph-csi) v3.18.2 plus "rbd: list children only when the
+  snapshot limit is reached" (skips `listSnapAndChildren` in `flattenTemporaryClonedImages` below the snapshot limits).
 
 ## Decisions
 

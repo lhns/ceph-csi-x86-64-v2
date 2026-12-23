@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Release steps for .github/workflows/release.yml. Needs gh (GH_TOKEN), curl, jq; `publish` also docker.
 #   release.sh versions          upstream's stable releases from $floor on, oldest first
-#   release.sh plan [VERSION]    GITHUB_OUTPUT lines build=[..] and adopt=[..]: versions with no release here,
+#   release.sh plan [VERSION]    (upstream's releases and the builds in forks.txt) GITHUB_OUTPUT lines build=[..] and adopt=[..]: versions with no release here,
 #                                split by whether ghcr already has the tag
 #   release.sh publish VERSION   push the tested quay.io/cephcsi/cephcsi:VERSION unless ghcr has the tag, then release
 #   release.sh adopt VERSION     release a tag ghcr already has, for its existing digest
@@ -45,9 +45,14 @@ has_release() {
 }
 
 release() { # VERSION DIGEST TARGET-COMMIT RUN-URL
-	local v=$1 d=$2 target=$3 run=$4 pins
+	local v=$1 d=$2 target=$3 run=$4 pins src fork_repo fork_ref
 	pins=$(git show "$target:versions.Dockerfile" | awk '$1 == "FROM" { printf "- %s: `%s`\n", $4, $2 }')
-	body="Upstream [ceph-csi $v](https://github.com/ceph/ceph-csi/releases/tag/$v), built on an x86-64-v2 (EL9) base.
+	if read -r _ fork_repo fork_ref < <(awk -v v="$v" '$1 == v' forks.txt); then
+		src="Fork build: ceph-csi [$fork_ref](https://github.com/$fork_repo/commit/$fork_ref), upstream plus patches, built on an x86-64-v2 (EL9) base."
+	else
+		src="Upstream [ceph-csi $v](https://github.com/ceph/ceph-csi/releases/tag/$v), built on an x86-64-v2 (EL9) base."
+	fi
+	body="$src
 
 Image: \`$image:$v@$d\`
 
@@ -87,7 +92,7 @@ versions)
 	;;
 plan)
 	want=${2:-}
-	all=$(versions)
+	all=$(versions; awk '!/^#/ && NF { print $1 }' forks.txt)
 	if [ -n "$want" ]; then
 		grep -qx "$want" <<<"$all" || { echo "$want is not a stable upstream release >= $floor" >&2; exit 1; }
 		all=$want
