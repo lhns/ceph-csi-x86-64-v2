@@ -41,6 +41,10 @@ checkout)
 		echo "build.env: FINAL_BASE_IMAGE not rewritten; upstream changed it" >&2; exit 1; }
 	grep -q '^CEPH_RELEASE_RPM=.*/el9/noarch/ceph-release-1-1\.el9\.noarch\.rpm$' build.env || {
 		echo "build.env: CEPH_RELEASE_RPM not rewritten; upstream changed it" >&2; exit 1; }
+	# EPEL's thrift0.25 obsoletes thrift <= 0.25.0-2, so asking for `thrift` by name no longer resolves next to
+	# Tentacle's ceph-common (needs libthrift-0.25). Dropped, the dependency pulls in thrift0.25.
+	sed -i 's|--enablerepo=crb thrift |--enablerepo=crb |' deploy/cephcsi/image/Dockerfile
+	! grep -q -- '--enablerepo=crb thrift ' deploy/cephcsi/image/Dockerfile
 	# Fixes to upstream's e2e harness (e2e/ only, not in the image). A patch that reverses cleanly is
 	# upstream already; one that neither applies nor reverses fails the build.
 	for p in "$here"/patches/*.patch; do
