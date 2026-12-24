@@ -69,6 +69,10 @@ for i in 1 2 3; do
 done
 sudo sysctl fs.protected_regular=0
 MEMORY=6144 scripts/minikube.sh up
+# The helper takes any non-boot, non-root disk as Rook's OSD disk, and a runner's zram swap device qualifies:
+# it then skips installing targetcli and the iSCSI disks below. Remove zram so every runner takes the iSCSI path.
+sudo swapoff --all || true
+for z in /dev/zram*; do [ ! -b "$z" ] || sudo zramctl --reset "$z" || true; done
 scripts/github-action-helper.sh prepare_disk
 for i in 1 2 3 4 5; do docker pull "$ROOK_CEPH_CLUSTER_IMAGE" && break; sleep 30; done
 scripts/minikube.sh cephcsi
