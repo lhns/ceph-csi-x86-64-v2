@@ -69,10 +69,22 @@ for i in 1 2 3; do
 done
 sudo sysctl fs.protected_regular=0
 MEMORY=6144 scripts/minikube.sh up
-# The helper takes any non-boot, non-root disk as Rook's OSD disk, and a runner's zram swap device qualifies:
-# it then skips installing targetcli and the iSCSI disks below. Remove zram so every runner takes the iSCSI path.
-sudo swapoff --all || true
-for z in /dev/zram*; do [ ! -b "$z" ] || sudo zramctl --reset "$z" || true; done
+# The helper takes any disk that is not loop/boot/root as Rook's OSD disk (a zram swap device, or a second NVMe
+# on runners whose root is a cow overlay) and then skips installing targetcli and the iSCSI disks used below.
+# Always take its iSCSI branch (find_extra_block_dev) and hand prepare_disk the resulting device as BLOCK.
+sudo apt-get install -y -q targetcli-fb open-iscsi
+truncate -s 20G ~/iscsi-disk.img
+tgt=iqn.2026-07.target.local:disk1 ini=iqn.2026-07.initiator.local
+sudo targetcli /backstores/fileio create disk1 ~/iscsi-disk.img 20G
+sudo targetcli /iscsi create "$tgt"
+sudo targetcli "/iscsi/$tgt/tpg1/luns" create /backstores/fileio/disk1
+echo "InitiatorName=$ini" | sudo tee /etc/iscsi/initiatorname.iscsi >/dev/null
+sudo targetcli "/iscsi/$tgt/tpg1/acls" create "$ini"
+sudo iscsiadm -m discovery -t sendtargets -p 127.0.0.1
+sudo iscsiadm -m node --login
+sleep 3
+BLOCK=$(lsblk -dn -o KNAME,TRAN | awk '$2=="iscsi" {print $1}' | head -1)
+export BLOCK
 scripts/github-action-helper.sh prepare_disk
 for i in 1 2 3 4 5; do docker pull "$ROOK_CEPH_CLUSTER_IMAGE" && break; sleep 30; done
 scripts/minikube.sh cephcsi
